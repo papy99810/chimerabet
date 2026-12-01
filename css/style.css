@@ -460,16 +460,17 @@ html.kb-shown .mode-btn.kb-btn {
 }
 .mode-btn.kb-btn[aria-pressed="true"] { box-shadow: 0 0 0 3px #fff, 0 0 0 6px var(--btn), 0 4px 14px rgba(0, 0, 0, .22); }
 
-/* 文字の間隔のバー：純正のキーボードが出ている間だけ、キーボードボタンと同じ左下に出す（キーボードのすぐ上）
-   --vv-bottom … 見えている画面の下端（app.js が入れる）。横の長さは最大 300px */
-.spacing-bar {
+/* 横に並ぶキャラクターの数のバー：純正のキーボードが出ている間だけ、キーボードボタンと同じ左下に出す（キーボードのすぐ上）
+   --vv-bottom … 見えている画面の下端（app.js が入れる）。横の長さは最大 300px（スマホは右の表示切り替えボタンに重ならない長さ。下の @media）
+   つまみに今の数を出す */
+.cols-bar {
   position: fixed;
   left: calc(16px + env(safe-area-inset-left));
   top: calc(var(--vv-bottom, 100vh) - 52px - 16px);
   z-index: 50;
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
   width: min(300px, calc(100vw - 32px - env(safe-area-inset-left) - env(safe-area-inset-right)));
   height: 52px;
   padding: 0 24px 0 12px;
@@ -484,19 +485,24 @@ html.kb-shown .mode-btn.kb-btn {
   pointer-events: none;
   transition: opacity .25s ease, visibility 0s linear .25s;
 }
-html.kb-shown .spacing-bar { opacity: 1; visibility: visible; pointer-events: auto; transition: opacity .25s ease, visibility 0s linear 0s; }
-.spacing-icon { flex: none; display: grid; width: 30px; height: 30px; }
-.spacing-icon svg { width: 100%; height: 100%; }
-.spacing-track { position: relative; flex: 1; height: 4px; border-radius: 2px; background: rgba(255, 255, 255, .45); }
-.spacing-thumb {
+html.kb-shown .cols-bar { opacity: 1; visibility: visible; pointer-events: auto; transition: opacity .25s ease, visibility 0s linear 0s; }
+.cols-icon { flex: none; display: grid; width: 26px; height: 26px; }
+.cols-icon svg { width: 100%; height: 100%; }
+.cols-track { position: relative; flex: 1; height: 4px; border-radius: 2px; background: rgba(255, 255, 255, .45); }
+.cols-thumb {
   position: absolute;
   top: 50%;
-  width: 24px;
-  height: 24px;
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
   border-radius: 50%;
   background: #fff;
   box-shadow: 0 1px 4px rgba(0, 0, 0, .3);
   transform: translate(-50%, -50%);
+  font: 700 15px / 1 var(--font-title);
+  color: var(--btn);
+  transition: left .12s ease;
 }
 /* 文字の編集：PC はキャラクター以外の場所でマウスのカーソルが文字入力の形になる（クリックで編集）
    編集中は、カーソルの位置（マスとマスのすき間）に点滅する縦棒を出す
@@ -562,9 +568,11 @@ html.kb-shown .spacing-bar { opacity: 1; visibility: visible; pointer-events: au
     gap: 12px;
   }
   .grid-controls .mode-btn { width: 52px; box-shadow: 0 4px 14px rgba(0, 0, 0, .22); }
-  /* キーボードで編集している間は、表示切り替えボタンを隠す（フェードアウト。編集を終えると戻る） */
-  .modes.grid-controls { transition: opacity .25s ease, visibility 0s linear 0s; }
-  .page-grid.is-editing .modes.grid-controls { opacity: 0; visibility: hidden; pointer-events: none; transition: opacity .25s ease, visibility 0s linear .25s; }
+  /* 純正のキーボードが出ている間は、表示切り替えボタンもキーボードのすぐ上へ（左の横に並ぶ数のバーと同じ高さ） */
+  html.kb-shown .modes.grid-controls { bottom: auto; top: calc(var(--vv-bottom, 100vh) - 52px - 16px); }
+  /* 横に並ぶ数のバーは、右の表示切り替えボタン（52px × 3 ＋ 間 12px × 2）に重ならない長さ
+     （選んでいるボタンの外側の輪 6px ＋ すき間 12px） */
+  .cols-bar { width: calc(100vw - 32px - 180px - 18px - env(safe-area-inset-left) - env(safe-area-inset-right)); max-width: 300px; }
   .grid-controls .mode-btn[aria-current="true"] { box-shadow: 0 0 0 3px #fff, 0 0 0 6px var(--btn), 0 4px 14px rgba(0, 0, 0, .22); }
   .page-grid { padding-bottom: calc(100px + env(safe-area-inset-bottom)); } /* 最後の行がボタンに隠れないように */
   /* 編集中は、最後の行も画面の上までスクロールできるよう、下に画面1つ分の余白を足す */

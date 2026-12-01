@@ -328,7 +328,7 @@
   }
   const ICON = {
     // 文字の間隔（2本の縦線と、そのあいだの左右の矢印）
-    spacing: '<svg viewBox="0 0 48 48" fill="none" aria-hidden="true"><path d="M8 12v24M40 12v24M15 24h18M19.5 19.5 15 24l4.5 4.5M28.5 19.5 33 24l-4.5 4.5" stroke="#fff" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+    cols: '<svg viewBox="0 0 48 48" fill="none" aria-hidden="true"><rect x="6" y="15" width="9" height="18" rx="2" stroke="#fff" stroke-width="2.8"/><rect x="19.5" y="15" width="9" height="18" rx="2" stroke="#fff" stroke-width="2.8"/><rect x="33" y="15" width="9" height="18" rx="2" stroke="#fff" stroke-width="2.8"/></svg>',
     keyboard: '<svg viewBox="0 0 48 48" fill="none" aria-hidden="true"><rect x="5.5" y="13" width="37" height="23" rx="4" stroke="#fff" stroke-width="2.8"/><path d="M12 20.2h1.6M18.2 20.2h1.6M24.4 20.2h1.6M30.6 20.2h1.6M36 20.2h.4M12 26.2h1.6M18.2 26.2h1.6M24.4 26.2h1.6M30.6 26.2h1.6M36 26.2h.4M16.5 31h15" stroke="#fff" stroke-width="2.8" stroke-linecap="round"/></svg>',
     animation: '<svg viewBox="0 0 48 48" aria-hidden="true"><path d="M18 11.8v24.4c0 1.3 1.4 2 2.5 1.3l18.6-12.2a1.5 1.5 0 0 0 0-2.6L20.5 10.5c-1.1-.7-2.5 0-2.5 1.3z" fill="#fff"/></svg>',
     turntable: '<svg viewBox="0 0 48 48" fill="none" aria-hidden="true"><circle cx="24" cy="18.5" r="11" fill="#fff"/><path d="M9 31.4C6.4 32.5 5 33.8 5 35.2 5 39 13.5 42 24 42s19-3 19-6.8c0-1.5-1.4-2.9-3.8-4" stroke="#fff" stroke-width="2.8" stroke-linecap="round"/><path d="M44.4 29.2l-5.2 1.2 2.6 5" stroke="#fff" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/></svg>',
@@ -898,24 +898,29 @@
   // キーボードで消したり足したりできる。再読み込みすると A〜Z に戻る
   let sequence = LETTERS.join('');
   let caretPos = sequence.length;
-  // ホームの文字の横の間隔（px。null = いつもの間隔）。スマホでキーボードを出している間のバーで変える。再読み込みすると戻る
-  let letterGap = null;
-  const GAP_MAX = 48;
+  // ホームで横に並ぶキャラクターの数（null = 画面の幅で決まるいつもの数）。スマホでキーボードを出している間のバーで変える
+  // 表示モードを切り替えてもそのまま。再読み込みすると戻る
+  let homeCols = null;
+  const COLS_MIN = 1;
+  const COLS_MAX = 7;
 
-  // 文字の間隔のバー（スマホ：キーボードが出ている間、左下のキーボードボタンの場所に出る）
+  // 横に並ぶ数のバー（スマホ：キーボードが出ている間、左下のキーボードボタンの場所に出る。つまみに今の数を表示）
   // 指で押しても入力欄から外れない（キーボードが閉じない）よう、ふつうの input ではなく自前のバーにしている
-  function makeSpacingBar(get, set, done) {
-    const thumb = h('span', { class: 'spacing-thumb' });
-    const track = h('span', { class: 'spacing-track' }, thumb);
-    const el = h('div', { class: 'spacing-bar', role: 'slider', 'aria-label': '文字の間隔', 'aria-valuemin': '0', 'aria-valuemax': String(GAP_MAX) },
-      h('span', { class: 'spacing-icon', html: ICON.spacing }), track);
-    const show = (px) => {
-      thumb.style.left = `${(clamp(px / GAP_MAX, 0, 1) * 100).toFixed(2)}%`;
-      el.setAttribute('aria-valuenow', String(Math.round(px)));
+  function makeColsBar(get, set, done) {
+    const thumb = h('span', { class: 'cols-thumb' });
+    const track = h('span', { class: 'cols-track' }, thumb);
+    const el = h('div', { class: 'cols-bar', role: 'slider', 'aria-label': '横に並ぶキャラクターの数', 'aria-valuemin': String(COLS_MIN), 'aria-valuemax': String(COLS_MAX) },
+      h('span', { class: 'cols-icon', html: ICON.cols }), track);
+    let shown = 0;
+    const show = (n) => {
+      shown = n;
+      thumb.style.left = `${(((n - COLS_MIN) / (COLS_MAX - COLS_MIN)) * 100).toFixed(2)}%`;
+      thumb.textContent = String(n);
+      el.setAttribute('aria-valuenow', String(n));
     };
-    const at = (e) => { const r = track.getBoundingClientRect(); return Math.round(clamp((e.clientX - r.left) / r.width, 0, 1) * GAP_MAX); };
+    const at = (e) => { const r = track.getBoundingClientRect(); return COLS_MIN + Math.round(clamp((e.clientX - r.left) / r.width, 0, 1) * (COLS_MAX - COLS_MIN)); };
     let dragging = false;
-    const move = (e) => { const px = at(e); show(px); set(px); };
+    const move = (e) => { const n = at(e); if (n !== shown) { show(n); set(n); } };
     el.addEventListener('pointerdown', (e) => {
       e.preventDefault(); // 入力欄からフォーカスが外れないように
       e.stopPropagation(); // ホームのタップ（カーソルを動かす）にしない
@@ -1146,13 +1151,13 @@
       },
     });
 
-    // 文字の間隔のバー（スマホ：キーボードが出ている間だけ見える）。横の間隔を 0〜GAP_MAX px で変える
-    const applyGap = () => { if (letterGap != null) gridEl.style.setProperty('--col-gap', `${letterGap}px`); };
-    const spacing = makeSpacingBar(
-      () => (letterGap != null ? letterGap : parseFloat(getComputedStyle(gridEl).columnGap) || 0),
-      (px) => { letterGap = px; applyGap(); placeControls(); },
-      () => showCaret(false)); // 行の高さが変わって、カーソルの行が見えなくなったら合わせ直す
-    applyGap();
+    // 横に並ぶ数のバー（スマホ：キーボードが出ている間だけ見える）。1〜7 個
+    const applyCols = () => { if (homeCols != null) gridEl.style.setProperty('--cols', String(homeCols)); };
+    const colsBar = makeColsBar(
+      () => homeCols || colCount(),
+      (n) => { homeCols = n; applyCols(); placeControls(); renderCaret(); },
+      () => showCaret(false)); // 行が変わって、カーソルの行が見えなくなったら合わせ直す
+    applyCols();
 
     const y = window.scrollY;
     main.append(
@@ -1161,11 +1166,11 @@
       gridEl,
       typing.input,
       typing.btn,
-      spacing.el);
+      colsBar.el);
     app.replaceChildren(main);
     placeControls(); // ページに置いてから、実際の列の数で置き直す
-    spacing.sync();
-    onGridResize = () => { placeControls(); spacing.sync(); }; // 画面の幅が変わって列の数・間隔が変わったときも
+    colsBar.sync();
+    onGridResize = () => { placeControls(); colsBar.sync(); }; // 画面の幅が変わって列の数が変わったときも
     window.scrollTo(0, y);
 
     return {
@@ -1319,7 +1324,7 @@
   document.addEventListener('selectionchange', () => onSelectionChange());
 
   /* 純正のキーボードが出ているか（スマホ）
-     ・出ている間は、キーボードボタンを隠し、同じ左下に文字の間隔のバーを出す（html に kb-shown。閉じたら戻る）
+     ・出ている間は、キーボードボタンを隠し、同じ左下に横に並ぶ数のバーを出す（html に kb-shown。閉じたら戻る）
      ・閉じられたら、編集を終える（キーボードボタンの押された状態も外れる）。Android の戻るボタンやキーボードの「閉じる」などでは、
        キーボードが消えても入力欄に入ったままのことがあるため
      見えている画面の高さで判断する：キーボードがないときの高さより 120px 以上低くなったら「出ている」、
@@ -1360,7 +1365,7 @@
       setShown(false); // 編集を終えたら（iPhone の「完了」など）、ボタンを戻す
     });
     vv.addEventListener('resize', checkKeyboard);
-    // 見えている画面の下端（キーボードの上端）。文字の間隔のバーをキーボードのすぐ上に置くのに使う（style.css の --vv-bottom）
+    // 見えている画面の下端（キーボードの上端）。横に並ぶ数のバーと表示切り替えボタンをキーボードのすぐ上に置くのに使う（style.css の --vv-bottom）
     const placeAboveKeyboard = () => root.style.setProperty('--vv-bottom', `${(vv.offsetTop + vv.height).toFixed(1)}px`);
     vv.addEventListener('resize', placeAboveKeyboard);
     vv.addEventListener('scroll', placeAboveKeyboard);
