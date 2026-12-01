@@ -1129,13 +1129,20 @@
       }
     }
 
-    // スマホ：今打つ場所（カーソルのある行）を、見えている画面の上端に合わせる
+    // スマホ：今打つ場所の1つ上の行を、見えている画面の上端に合わせる
+    // （横に並ぶ数が1つのときは、カーソルのある行。カーソルが1行目のときも1行目から）
     function pinCaret(smooth) {
       if (!isPhone() || document.activeElement !== typing.input) return;
-      const r = (caretCell() || gridEl).getBoundingClientRect();
+      const cell = caretCell();
+      const r = (cell || gridEl).getBoundingClientRect();
+      let top = r.top;
+      if (cell && colCount() > 1) {
+        const step = r.height + (parseFloat(getComputedStyle(gridEl).rowGap) || 0); // 1行分
+        top = Math.max(r.top - step, gridEl.getBoundingClientRect().top);
+      }
       const vv = window.visualViewport;
       const want = 12; // 画面の上端からの余白
-      const dy = r.top - (vv ? vv.offsetTop : 0) - want;
+      const dy = top - (vv ? vv.offsetTop : 0) - want;
       if (Math.abs(dy) > 2) window.scrollTo({ top: window.scrollY + dy, behavior: smooth ? 'smooth' : 'auto' });
     }
 
