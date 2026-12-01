@@ -851,10 +851,10 @@
 
   /* ---------- ホーム ---------- */
   // 表示切り替えボタンを、T の絵の左端〜U の絵の右端に収める（マスの幅に対する割合）
+  // ホームの3つの表示で、ボタンの大きさと位置は同じにする（ターンテーブル＝正面の絵の T・U に合わせる）
   const STILL_PAD = 0.08; // .view-still の余白（style.css と合わせる）
-  function controlInsets(mode) {
-    if (mode === 'animation') return null; // アニメーション表示は文字を詰めて並べるので、そろえる相手がいない
-    const f = mode === 'silhouette' ? SIL_FONT : FRONT_FONT;
+  function controlInsets() {
+    const f = FRONT_FONT;
     const custom = CFG.assets || {};
     if (!f || (custom.T && custom.T.silhouette) || (custom.U && custom.U.silhouette)) return null;
     const T = f.glyphs.T;
@@ -900,7 +900,7 @@
       className: 'grid-controls',
       href: (m) => `#/grid/${m}`,
       iconChar: BY.A,
-      style: controlInsets(mode),
+      style: controlInsets(),
       modes: MODES.filter((m) => charsFor(m).length), // アニメーションが1つもなければボタンを出さない
     });
     gridEl.append(controls);
