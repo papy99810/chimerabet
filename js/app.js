@@ -906,7 +906,9 @@
 
   // 横に並ぶ数のバー（スマホ：キーボードが出ている間、左下のキーボードボタンの場所に出る。つまみに今の数を表示）
   // 指で押しても入力欄から外れない（キーボードが閉じない）よう、ふつうの input ではなく自前のバーにしている
-  function makeColsBar(get, set, done) {
+  // 指の操作は touch で受け取り、ページのスクロールを止める（iPhone は、なぞると先に画面がずれ始めて、
+  // 最初の1回が途中で打ち切られることがあるため）。マウス・ペンは pointer で受け取る
+  function makeColsBar(get, set) {
     const thumb = h('span', { class: 'cols-thumb' });
     const track = h('span', { class: 'cols-track' }, thumb);
     const el = h('div', { class: 'cols-bar', role: 'slider', 'aria-label': '横に並ぶキャラクターの数', 'aria-valuemin': String(COLS_MIN), 'aria-valuemax': String(COLS_MAX) },
@@ -918,20 +920,35 @@
       thumb.textContent = String(n);
       el.setAttribute('aria-valuenow', String(n));
     };
-    const at = (e) => { const r = track.getBoundingClientRect(); return COLS_MIN + Math.round(clamp((e.clientX - r.left) / r.width, 0, 1) * (COLS_MAX - COLS_MIN)); };
+    const at = (x) => { const r = track.getBoundingClientRect(); return COLS_MIN + Math.round(clamp((x - r.left) / r.width, 0, 1) * (COLS_MAX - COLS_MIN)); };
     let dragging = false;
-    const move = (e) => { const n = at(e); if (n !== shown) { show(n); set(n); } };
+    const move = (x) => { const n = at(x); if (n !== shown) { show(n); set(n); } };
+    const end = () => { dragging = false; };
+    // 指
+    el.addEventListener('touchstart', (e) => {
+      e.preventDefault(); // 入力欄からフォーカスが外れない（キーボードが閉じない）・ページがずれない
+      e.stopPropagation();
+      dragging = true;
+      move(e.touches[0].clientX);
+    }, { passive: false });
+    el.addEventListener('touchmove', (e) => {
+      e.preventDefault();
+      if (dragging) move(e.touches[0].clientX);
+    }, { passive: false });
+    el.addEventListener('touchend', end);
+    el.addEventListener('touchcancel', end);
+    // マウス・ペン
     el.addEventListener('pointerdown', (e) => {
       e.preventDefault(); // 入力欄からフォーカスが外れないように
       e.stopPropagation(); // ホームのタップ（カーソルを動かす）にしない
+      if (e.pointerType === 'touch') return;
       dragging = true;
-      try { el.setPointerCapture(e.pointerId); } catch (err) { /* 指を離したあと */ }
-      move(e);
+      try { el.setPointerCapture(e.pointerId); } catch (err) { /* 離したあと */ }
+      move(e.clientX);
     });
-    el.addEventListener('pointermove', (e) => { if (dragging) move(e); });
-    const end = () => { if (dragging) { dragging = false; done(); } };
-    el.addEventListener('pointerup', end);
-    el.addEventListener('pointercancel', end);
+    el.addEventListener('pointermove', (e) => { if (dragging && e.pointerType !== 'touch') move(e.clientX); });
+    el.addEventListener('pointerup', (e) => { if (e.pointerType !== 'touch') end(); });
+    el.addEventListener('pointercancel', (e) => { if (e.pointerType !== 'touch') end(); });
     el.addEventListener('mousedown', (e) => e.preventDefault());
     el.addEventListener('click', (e) => e.stopPropagation());
     return { el, sync: () => show(get()) };
@@ -1153,10 +1170,10 @@
 
     // 横に並ぶ数のバー（スマホ：キーボードが出ている間だけ見える）。1〜7 個
     const applyCols = () => { if (homeCols != null) gridEl.style.setProperty('--cols', String(homeCols)); };
+    // 数を変えるたびに、その場でカーソルの行を見えている画面の上に合わせる（指を離すのを待たない）
     const colsBar = makeColsBar(
       () => homeCols || colCount(),
-      (n) => { homeCols = n; applyCols(); placeControls(); renderCaret(); },
-      () => showCaret(false)); // 行が変わって、カーソルの行が見えなくなったら合わせ直す
+      (n) => { homeCols = n; applyCols(); placeControls(); renderCaret(); pinCaret(false); });
     applyCols();
 
     const y = window.scrollY;
