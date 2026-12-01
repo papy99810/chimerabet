@@ -459,6 +459,45 @@ html.kb-shown .mode-btn.kb-btn {
   transition: opacity .25s ease, visibility 0s linear .25s;
 }
 .mode-btn.kb-btn[aria-pressed="true"] { box-shadow: 0 0 0 3px #fff, 0 0 0 6px var(--btn), 0 4px 14px rgba(0, 0, 0, .22); }
+
+/* 文字の間隔のバー：純正のキーボードが出ている間だけ、キーボードボタンと同じ左下に出す（キーボードのすぐ上）
+   --vv-bottom … 見えている画面の下端（app.js が入れる）。横の長さは最大 300px */
+.spacing-bar {
+  position: fixed;
+  left: calc(16px + env(safe-area-inset-left));
+  top: calc(var(--vv-bottom, 100vh) - 52px - 16px);
+  z-index: 50;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: min(300px, calc(100vw - 32px - env(safe-area-inset-left) - env(safe-area-inset-right)));
+  height: 52px;
+  padding: 0 24px 0 12px;
+  border-radius: 26px;
+  background: var(--btn);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, .22);
+  touch-action: none; /* 指でなぞってもページがスクロールしないように */
+  user-select: none;
+  -webkit-user-select: none;
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition: opacity .25s ease, visibility 0s linear .25s;
+}
+html.kb-shown .spacing-bar { opacity: 1; visibility: visible; pointer-events: auto; transition: opacity .25s ease, visibility 0s linear 0s; }
+.spacing-icon { flex: none; display: grid; width: 30px; height: 30px; }
+.spacing-icon svg { width: 100%; height: 100%; }
+.spacing-track { position: relative; flex: 1; height: 4px; border-radius: 2px; background: rgba(255, 255, 255, .45); }
+.spacing-thumb {
+  position: absolute;
+  top: 50%;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, .3);
+  transform: translate(-50%, -50%);
+}
 /* 文字の編集：PC はキャラクター以外の場所でマウスのカーソルが文字入力の形になる（クリックで編集）
    編集中は、カーソルの位置（マスとマスのすき間）に点滅する縦棒を出す
    （マスを1つ分使わないので、編集を始めてもボタンの位置は動かない。先頭なら最初のマスの左、空なら一覧の先頭） */

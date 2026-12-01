@@ -327,6 +327,8 @@
     return `<svg class="${cls}" viewBox="0 0 ${w} ${h}" aria-hidden="true"><path d="M${r} ${m}H${w - r}M${m} ${r} ${r} ${m} ${m} ${h - r}M${w - m} ${r} ${w - r} ${m} ${w - m} ${h - r}" fill="none" stroke="currentColor" stroke-width="${s}" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
   }
   const ICON = {
+    // 文字の間隔（2本の縦線と、そのあいだの左右の矢印）
+    spacing: '<svg viewBox="0 0 48 48" fill="none" aria-hidden="true"><path d="M8 12v24M40 12v24M15 24h18M19.5 19.5 15 24l4.5 4.5M28.5 19.5 33 24l-4.5 4.5" stroke="#fff" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/></svg>',
     keyboard: '<svg viewBox="0 0 48 48" fill="none" aria-hidden="true"><rect x="5.5" y="13" width="37" height="23" rx="4" stroke="#fff" stroke-width="2.8"/><path d="M12 20.2h1.6M18.2 20.2h1.6M24.4 20.2h1.6M30.6 20.2h1.6M36 20.2h.4M12 26.2h1.6M18.2 26.2h1.6M24.4 26.2h1.6M30.6 26.2h1.6M36 26.2h.4M16.5 31h15" stroke="#fff" stroke-width="2.8" stroke-linecap="round"/></svg>',
     animation: '<svg viewBox="0 0 48 48" aria-hidden="true"><path d="M18 11.8v24.4c0 1.3 1.4 2 2.5 1.3l18.6-12.2a1.5 1.5 0 0 0 0-2.6L20.5 10.5c-1.1-.7-2.5 0-2.5 1.3z" fill="#fff"/></svg>',
     turntable: '<svg viewBox="0 0 48 48" fill="none" aria-hidden="true"><circle cx="24" cy="18.5" r="11" fill="#fff"/><path d="M9 31.4C6.4 32.5 5 33.8 5 35.2 5 39 13.5 42 24 42s19-3 19-6.8c0-1.5-1.4-2.9-3.8-4" stroke="#fff" stroke-width="2.8" stroke-linecap="round"/><path d="M44.4 29.2l-5.2 1.2 2.6 5" stroke="#fff" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/></svg>',
@@ -896,6 +898,39 @@
   // キーボードで消したり足したりできる。再読み込みすると A〜Z に戻る
   let sequence = LETTERS.join('');
   let caretPos = sequence.length;
+  // ホームの文字の横の間隔（px。null = いつもの間隔）。スマホでキーボードを出している間のバーで変える。再読み込みすると戻る
+  let letterGap = null;
+  const GAP_MAX = 48;
+
+  // 文字の間隔のバー（スマホ：キーボードが出ている間、左下のキーボードボタンの場所に出る）
+  // 指で押しても入力欄から外れない（キーボードが閉じない）よう、ふつうの input ではなく自前のバーにしている
+  function makeSpacingBar(get, set, done) {
+    const thumb = h('span', { class: 'spacing-thumb' });
+    const track = h('span', { class: 'spacing-track' }, thumb);
+    const el = h('div', { class: 'spacing-bar', role: 'slider', 'aria-label': '文字の間隔', 'aria-valuemin': '0', 'aria-valuemax': String(GAP_MAX) },
+      h('span', { class: 'spacing-icon', html: ICON.spacing }), track);
+    const show = (px) => {
+      thumb.style.left = `${(clamp(px / GAP_MAX, 0, 1) * 100).toFixed(2)}%`;
+      el.setAttribute('aria-valuenow', String(Math.round(px)));
+    };
+    const at = (e) => { const r = track.getBoundingClientRect(); return Math.round(clamp((e.clientX - r.left) / r.width, 0, 1) * GAP_MAX); };
+    let dragging = false;
+    const move = (e) => { const px = at(e); show(px); set(px); };
+    el.addEventListener('pointerdown', (e) => {
+      e.preventDefault(); // 入力欄からフォーカスが外れないように
+      e.stopPropagation(); // ホームのタップ（カーソルを動かす）にしない
+      dragging = true;
+      try { el.setPointerCapture(e.pointerId); } catch (err) { /* 指を離したあと */ }
+      move(e);
+    });
+    el.addEventListener('pointermove', (e) => { if (dragging) move(e); });
+    const end = () => { if (dragging) { dragging = false; done(); } };
+    el.addEventListener('pointerup', end);
+    el.addEventListener('pointercancel', end);
+    el.addEventListener('mousedown', (e) => e.preventDefault());
+    el.addEventListener('click', (e) => e.stopPropagation());
+    return { el, sync: () => show(get()) };
+  }
 
   function renderGrid(mode) {
     // ターンテーブル：全員そろって回転 / アニメーション：アニメーションがある文字だけ再生 / シルエット：静止画
@@ -1111,16 +1146,26 @@
       },
     });
 
+    // 文字の間隔のバー（スマホ：キーボードが出ている間だけ見える）。横の間隔を 0〜GAP_MAX px で変える
+    const applyGap = () => { if (letterGap != null) gridEl.style.setProperty('--col-gap', `${letterGap}px`); };
+    const spacing = makeSpacingBar(
+      () => (letterGap != null ? letterGap : parseFloat(getComputedStyle(gridEl).columnGap) || 0),
+      (px) => { letterGap = px; applyGap(); placeControls(); },
+      () => showCaret(false)); // 行の高さが変わって、カーソルの行が見えなくなったら合わせ直す
+    applyGap();
+
     const y = window.scrollY;
     main.append(
       h('h1', { class: 'visually-hidden' }, 'CHIMERABET'),
       siteHead(logoLink(mode), 'home'),
       gridEl,
       typing.input,
-      typing.btn);
+      typing.btn,
+      spacing.el);
     app.replaceChildren(main);
     placeControls(); // ページに置いてから、実際の列の数で置き直す
-    onGridResize = placeControls; // 画面の幅が変わって列の数が変わったときも
+    spacing.sync();
+    onGridResize = () => { placeControls(); spacing.sync(); }; // 画面の幅が変わって列の数・間隔が変わったときも
     window.scrollTo(0, y);
 
     return {
@@ -1274,7 +1319,7 @@
   document.addEventListener('selectionchange', () => onSelectionChange());
 
   /* 純正のキーボードが出ているか（スマホ）
-     ・出ている間は、キーボードボタンを隠す（html に kb-shown。閉じたら戻る）
+     ・出ている間は、キーボードボタンを隠し、同じ左下に文字の間隔のバーを出す（html に kb-shown。閉じたら戻る）
      ・閉じられたら、編集を終える（キーボードボタンの押された状態も外れる）。Android の戻るボタンやキーボードの「閉じる」などでは、
        キーボードが消えても入力欄に入ったままのことがあるため
      見えている画面の高さで判断する：キーボードがないときの高さより 120px 以上低くなったら「出ている」、
@@ -1315,6 +1360,11 @@
       setShown(false); // 編集を終えたら（iPhone の「完了」など）、ボタンを戻す
     });
     vv.addEventListener('resize', checkKeyboard);
+    // 見えている画面の下端（キーボードの上端）。文字の間隔のバーをキーボードのすぐ上に置くのに使う（style.css の --vv-bottom）
+    const placeAboveKeyboard = () => root.style.setProperty('--vv-bottom', `${(vv.offsetTop + vv.height).toFixed(1)}px`);
+    vv.addEventListener('resize', placeAboveKeyboard);
+    vv.addEventListener('scroll', placeAboveKeyboard);
+    placeAboveKeyboard();
   }
 
   /* ---------- about（別ページ） ---------- */
