@@ -129,6 +129,7 @@
      最初の画面に必要なもの（静止画・動画・フォント）が、本当に使える状態になったら消す。
      ・進み具合 = 実際に届いた量（ファイルの大きさで重み付け。大きさは js/assets.js の sizes）
      ・動画は「止まらずに最後まで再生できる」とブラウザが判断したら完了
+     ・画面の数字は実際の進み具合に向かって数え上がり、100% を見せてから消す
      ・0.3 秒以内に終われば出さない / 一度見えたら最低 0.4 秒は見せる（ちらつき防止）
      ・15 秒たっても終わらなければ、読み込めた分で表示する（残りは届きしだい表示される）
      ===================================================================== */
@@ -153,30 +154,53 @@
       t.done = Math.max(t.done, clamp(f, 0, 1));
       render();
     }
+    // 画面の数字は、実際の進み具合に向かって数え上がる（追い越さない）
+    // スマホは動画を1本ずつ「0% → 読み終わり」でしか知らせず、回線が速いと全部ほぼ同時に終わるため、
+    // そのままだと 5% から一気にホームになる。100% まで数え上がってから消す
+    const COUNT_SPEED = 1.6; // 1 秒に 160%（5% → 100% は約 0.6 秒）
+    let target = 0;
+    let shown = 0;
+    let lastFrame = 0;
+    let raf = 0;
+    let reached = null; // 100% まで数え上がったら呼ぶ
+    function paint() {
+      el.style.setProperty('--p', `${(shown * 100).toFixed(1)}%`);
+      el.setAttribute('aria-valuenow', String(Math.floor(shown * 100)));
+      if (pct) pct.textContent = `${Math.floor(shown * 100)}%`;
+    }
+    function countUp(now) {
+      const dt = lastFrame ? (now - lastFrame) / 1000 : 0;
+      lastFrame = now;
+      shown = Math.min(target, shown + dt * COUNT_SPEED);
+      paint();
+      if (shown < target) { raf = requestAnimationFrame(countUp); return; }
+      raf = 0;
+      lastFrame = 0;
+      if (shown >= 1 && reached) { reached(); reached = null; }
+    }
+    function aim(p) {
+      target = Math.max(target, p);
+      if (el && !raf && shown < target) raf = requestAnimationFrame(countUp);
+    }
     function render() {
       let all = 0;
       let got = 0;
       tasks.forEach((t) => { all += t.weight; got += t.weight * t.done; });
-      const p = all ? got / all : 1;
-      if (el) {
-        el.style.setProperty('--p', `${(p * 100).toFixed(1)}%`);
-        el.setAttribute('aria-valuenow', String(Math.floor(p * 100)));
-        if (pct) pct.textContent = `${Math.floor(p * 100)}%`;
-      }
+      aim(all ? got / all : 1);
       if (!collecting && [...tasks.values()].every((t) => t.done >= 1)) finish();
     }
     function finish() {
       if (finished) return;
       finished = true;
-      const elapsed = performance.now() - t0;
-      if (elapsed < 300) { open(); if (el) el.remove(); return; } // 見える前に終わった
-      // 見えてから 0.4 秒たつまで待ってから、フェードアウトと同時に画面を動かし始める
-      setTimeout(() => {
-        open();
-        if (!el) return;
-        el.classList.add('is-done');
-        setTimeout(() => el.remove(), 450);
-      }, Math.max(0, 300 + 400 - elapsed));
+      if (performance.now() - t0 < 300 || !el) { open(); if (el) el.remove(); return; } // 見える前に終わった
+      new Promise((r) => { reached = r; aim(1); if (shown >= 1) r(); }).then(() => {
+        // 見えてから 0.4 秒たつまで待ってから、フェードアウトと同時に画面を動かし始める
+        setTimeout(() => {
+          open();
+          el.classList.add('is-done');
+          setTimeout(() => el.remove(), 450);
+        }, Math.max(0, 300 + 400 - (performance.now() - t0)));
+      });
     }
     return {
       done,
@@ -281,10 +305,14 @@
   });
   const BY = {};
   CHARS.forEach((c) => { BY[c.letter] = c; });
+  // ホームの一覧（アニメーション表示）に出す文字：横の動画がある文字だけ（一覧はスマホでも横の動画を切り抜いて使う）
   const ANIM_CHARS = CHARS.filter((c) => c.animation);
-  // その表示モードで出す文字（アニメーション表示は、アニメーションがある文字だけ）
-  const charsFor = (mode) => (mode === 'animation' ? ANIM_CHARS : CHARS);
-  const hasMode = (c, mode) => mode !== 'animation' || !!c.animation;
+  const inGrid = (c, mode) => mode !== 'animation' || !!c.animation;
+  // カードでアニメーションを出せるか：スマホ（縦）は、縦の動画だけある文字（P・Q など）も出せる
+  // （useVertical は下で決める。ここは画面を作るときに呼ばれるので、先に使っても大丈夫）
+  const hasMode = (c, mode) => mode !== 'animation' || !!(c.animation || (useVertical() && c.animationVertical));
+  // カードの前へ・次へで回る文字（アニメーション表示は、アニメーションを出せる文字だけ）
+  const charsFor = (mode) => CHARS.filter((c) => hasMode(c, mode));
   function stepOf(c, mode, d) {
     const list = charsFor(mode);
     const i = list.indexOf(c);
@@ -901,7 +929,7 @@
       href: (m) => `#/grid/${m}`,
       iconChar: BY.A,
       style: controlInsets(),
-      modes: MODES.filter((m) => charsFor(m).length), // アニメーションが1つもなければボタンを出さない
+      modes: MODES.filter((m) => m !== 'animation' || ANIM_CHARS.length), // アニメーションが1つもなければボタンを出さない
     });
     gridEl.append(controls);
 
@@ -927,7 +955,7 @@
     // 並びが変わったら、変わった部分のマスだけ作り直す（前後の同じ部分はそのまま。動画も読み直さない）
     function update(seq) {
       const letters = [];
-      Array.from(seq).forEach((L, idx) => { if (BY[L] && hasMode(BY[L], mode)) letters.push({ L, idx }); });
+      Array.from(seq).forEach((L, idx) => { if (BY[L] && inGrid(BY[L], mode)) letters.push({ L, idx }); });
       let k = 0;
       while (k < entries.length && k < letters.length && entries[k].letter === letters[k].L) k++;
       let m = 0;

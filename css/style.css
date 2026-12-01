@@ -336,7 +336,9 @@ html.popup-open { overflow: hidden; }
   letter-spacing: -.005em;
   color: var(--title, var(--c));
 }
-.detail-title .title-mode { margin-left: .06em; font-size: .75em; }
+/* 文字は見出しの 1.15 倍、今の表示は 0.62 倍。間は見出しの 0.2 文字分くらい（.32em × .62） */
+.detail-title .title-letter { font-size: 1.15em; }
+.detail-title .title-mode { margin-left: .32em; font-size: .62em; }
 
 /* 表示枠：PC ではカードいっぱい（= 動画の外枠） */
 .stage {
@@ -536,8 +538,8 @@ html.kb-shown .mode-btn.kb-btn {
      横の動画（縦動画がない文字）は、切れないよう横幅ぴったりのまま */
   .stage .is-vertical .media { object-fit: cover; }
   /* 見出しは左上（右上の閉じるボタンと上下の中心をそろえる） */
-  /* 大きさは画面の短いほうの辺の 10%（縦向きでも横向きでも同じ大きさ） */
-  .detail-head { padding: calc(16px + env(safe-area-inset-top) + (52px - 10cqmin) / 2) 80px 0 calc(16px + env(safe-area-inset-left)); }
+  /* 大きさは画面の短いほうの辺の 10%（縦向きでも横向きでも同じ大きさ）。文字はその 1.15 倍なので、見出しの高さは 11.5% */
+  .detail-head { padding: calc(16px + env(safe-area-inset-top) + (52px - 11.5cqmin) / 2) 80px 0 calc(16px + env(safe-area-inset-left)); }
   .detail-title { font-size: 10cqmin; }
   /* 閉じるボタン：右上。表示切り替えボタンと同じ大きさ・見た目 */
   .mode-btn.close-round {
