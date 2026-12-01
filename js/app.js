@@ -248,17 +248,6 @@
     return glyphCache.get(key);
   }
 
-  // 絵のまん中が画像のまん中に来るよう、表示範囲（viewBox）をずらした画像（大きさはそのまま）
-  function centeredGlyphURL(f, L, color) {
-    const g = f && f.glyphs && f.glyphs[L];
-    const svgs = f && (f.svg || AS.mono[f.id]);
-    if (!g || !svgs || !svgs[L]) return glyphURL(f, L, color);
-    const cx = Math.round((g.x0 + g.x1) / 2);
-    const cy = Math.round((g.y0 + g.y1) / 2);
-    const svg = svgs[L].replace('viewBox="0 0 1000 1000"', `viewBox="${cx - 500} ${cy - 500} 1000 1000"`);
-    return svgURL(f.mono ? svg.replace('__COLOR__', color || '#000') : svg);
-  }
-
   const G = CFG.glyphs || {};
   const ILLUST_FONT = findFont(G.illust || 'Two');
   const SIL_FONT = findFont(G.silhouette || 'silhouette');
@@ -276,8 +265,6 @@
       letter, index, color, ph,
       illust: a.illust || glyphURL(ILLUST_FONT, letter) || ph.illust,
       silhouette: a.silhouette || silGlyph || ph.silhouette,
-      // 個別ページ用：絵のまん中を動画の枠のまん中にそろえたシルエット
-      silhouetteCentered: a.silhouette || (silGlyph && centeredGlyphURL(SIL_FONT, letter, color)) || ph.silhouette,
       // 表示切り替えボタン用（白いシルエット）
       silhouetteIcon: silGlyph ? glyphURL(SIL_FONT, letter, '#fff') : null,
       animation: anim.src || null,
@@ -349,8 +336,9 @@
 
   // 個別ページは、どの表示も同じ 16:9 の表示枠（.stage）いっぱいに置く。
   // アニメーションとターンテーブルの動画はどちらも 1920×1080 なので、外枠がぴったり重なる
+  // シルエットは、ターンテーブルの動画と同じ枠（.sil-frame）の中で、動画のキャラクターと同じ位置・大きさに置く（style.css）
   function viewSilhouette(c) {
-    return { el: h('div', { class: 'view view-silhouette' }, img(c.silhouetteCentered, 'media')), start: noop, stop: noop };
+    return { el: h('div', { class: 'view view-silhouette', 'data-letter': c.letter }, h('div', { class: 'sil-frame' }, img(c.silhouette, 'media'))), start: noop, stop: noop };
   }
 
   // 一覧用：シルエット表示の絵
@@ -393,7 +381,9 @@
        ・1本だけのずれは、再生の速さを少し変えて 2 秒かけて追いつかせる
        ・大きくずれたときだけ、いったん止めて飛ばす（seekThen） */
   // gate：最初のロード画面の完了（このときは「全部そろったら」ではなく、ロード画面が消えるのと同時に動かす）
-  function makeVideoGroup(gate) {
+  // startAt：動き出す位置（秒）。アニメーションは始まりが白からのフェードなので、フェードし終わった位置から動かす
+  //          （それまで見せている静止画も、その位置のコマ。静止画から動画へ切り替わるときに一度消えないように）
+  function makeVideoGroup(gate, startAt = 0) {
     const items = new Set();
     let live = false;     // 動き出したか
     let active = false;   // 動かしてよいか（個別ページを開いている間は止める）
@@ -425,8 +415,9 @@
       if (live) return;
       live = true;
       clearTimeout(timer);
-      t0 = performance.now();
-      if (!active) pausedAt = t0;
+      const now = performance.now();
+      t0 = now - startAt * 1000;
+      if (!active) pausedAt = now;
       items.forEach((v) => { if (isReady(v)) join(v); });
       patrol = setInterval(resync, 2000);
     }
@@ -522,6 +513,8 @@
   }
 
   const isVideoSrc = (src) => typeof src === 'string' || Array.isArray(src);
+  // アニメーション動画の始まりと終わりのフェードの秒数（tools/build_videos.swift の FADE_SECONDS と合わせる）
+  const ANIM_FADE = 0.5;
 
   function viewTurntable(c, ctx, group) {
     if (ctx === 'grid') {
@@ -881,7 +874,8 @@
     const gridEl = h('div', { class: 'grid' });
     let entries = []; // { letter, idx（並びの中の位置）, el, view }
     let playing = false;
-    const group = makeVideoGroup(loader.collecting ? loader.done : null); // 一覧の動画のまとめ役（全部読み込めたら、そろって動かす）
+    // 一覧の動画のまとめ役（全部読み込めたら、そろって動かす）
+    const group = makeVideoGroup(loader.collecting ? loader.done : null, mode === 'animation' ? ANIM_FADE : 0);
 
     function makeCell(c) {
       let view = null;
@@ -911,9 +905,10 @@
     });
     gridEl.append(controls);
 
-    // PC：表示切り替えボタンは、文字を減らしても最初の並び（A〜Z）のときの行より上には上がらない
-    //     （足していって最初の行より下へ回るときは、今までどおり下がる）
-    const baseCount = charsFor(mode).length;
+    // PC：表示切り替えボタンは、文字を減らしても、A〜Z の26文字が並ぶときの行より上には上がらない
+    //     （アニメーションのホームは、アニメーションがある文字だけなので少ないが、ほかのホームと同じ位置にする。
+    //       足していってその行より下へ回るときは、今までどおり下がる）
+    const baseCount = CHARS.length;
     const colCount = () => getComputedStyle(gridEl).gridTemplateColumns.split(' ').filter((t) => t && t !== 'none').length || 7;
     // マスが n 個のとき、ボタン（右側 2 マス分）が入る行（1 から数える）
     const controlsRow = (n, cols) => {
@@ -1455,8 +1450,7 @@
   // スマホを横向き ⇔ 縦向きにしたときなど、縦動画を使うかが変わったら、開いているカードを作り直す
   VERTICAL_MQ.addEventListener('change', () => { if (popup && route && route.view === 'detail') onRoute(); });
 
-  const favicon = document.querySelector('link[rel="icon"]');
-  if (favicon) favicon.href = glyphURL(FRONT_FONT, 'A') || BY.A.ph.illust;
+  // ファビコンは index.html で指定（img/favicon.svg・シルエットの A）
   loader.paint();
   onRoute();
   loader.seal(); // 最初の画面に必要なものを受け付け終わり

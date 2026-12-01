@@ -207,8 +207,16 @@ html:not(.metrics-ready) .logo[data-font="glyph"] { opacity: 0; } /* 字送り�
 .view { position: absolute; inset: 0; }
 .view-still { padding: 8%; } /* app.js の STILL_PAD と合わせる */
 
-/* シルエットは枠の高さの 8 割に収める（動画のキャラクターと同じくらいの背丈。見出しにも重ならない） */
-.view-silhouette { inset: 10% 0; }
+/* カードのシルエット：ターンテーブルの動画と同じ 16:9 の枠を、動画と同じように表示枠に収め（object-fit: contain と同じ）、
+   その中で、動画のキャラクターと同じ位置・大きさに置く（絵の縦横比はそのまま）
+   位置は一覧と同じ対応：一覧のマスでは、絵の枠 = マスの 8〜92%、動画 = マスの 1.5〜98.5% に元動画の (416, 129) から 1088px 四方
+   → 絵の枠（正方形）は、元動画 1920×1080 の左上 (489, 202) から 942px 四方 */
+.view-silhouette { display: grid; place-items: center; container-type: size; }
+.sil-frame { position: relative; width: min(100cqw, 100cqh * 16 / 9); aspect-ratio: 16 / 9; }
+.sil-frame .media { position: absolute; left: 25.46%; top: 18.70%; width: 49.07%; height: 87.24%; }
+/* Q だけは、シルエットの絵が他の文字より大きく、尻尾が下に長く出ている（他の文字は底辺がそろっている）ので、
+   ターンテーブルの Q（正面のコマ：元動画の x 704〜1172・y 328〜848）に上端・下端・幅が重なるよう、縦横比はそのままで置き直す */
+.view-silhouette[data-letter="Q"] .sil-frame .media { left: 30.92%; top: 20.04%; width: 35.87%; height: 63.77%; }
 
 /* --- Animation --- */
 .key-black { filter: url(#key-black); }
@@ -239,11 +247,17 @@ html:not(.metrics-ready) .logo[data-font="glyph"] { opacity: 0; } /* 字送り�
 .grid-video { inset: 1.5%; overflow: hidden; background: center / contain no-repeat; }
 .grid-video.is-full, .grid-video.is-full .media { background-size: cover; object-fit: cover; } /* data.js で個別に入れた動画（一覧用がない）は、マスいっぱいに切り抜く */
 .tt-detail .media, .view-animation .media { mix-blend-mode: multiply; }
-/* 一覧のアニメーション：キャラクターがマスの左右で切れるので、左右の端をぼかす（白い背景に溶けこませる）
-   後ろの静止画ごとぼかす */
+/* 一覧のアニメーション：キャラクターがマスの端で切れるので、上下左右の端をぼかす（白い背景に溶けこませる）
+   左右と上下のぼかしを重ねる（両方が残る所だけ見える）。後ろの静止画ごとぼかす
+   下は、元の動画の下端（マスの 87.4%。そこから下は元の画面の外で、キャラクターがそこで切れる）で消えきるようにぼかす
+   （立っているキャラクターの足元はマスの 75% くらいまでなので、76% から下をぼかす） */
 .grid-animation {
-  -webkit-mask-image: linear-gradient(to right, transparent, #000 16%, #000 84%, transparent);
-  mask-image: linear-gradient(to right, transparent, #000 16%, #000 84%, transparent);
+  --fade-x: linear-gradient(to right, transparent, #000 16%, #000 84%, transparent);
+  --fade-y: linear-gradient(to bottom, transparent, #000 16%, #000 76%, transparent 87.4%);
+  -webkit-mask-image: var(--fade-x), var(--fade-y);
+  -webkit-mask-composite: source-in;
+  mask-image: var(--fade-x), var(--fade-y);
+  mask-composite: intersect;
 }
 
 /* =====================================================================

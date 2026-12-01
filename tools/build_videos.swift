@@ -7,11 +7,16 @@
 //       assets/turntable/grid/A.mp4  ホーム一覧用（小さい正方形）
 //       元の動画は「ゆっくり始まってゆっくり止まる」1回転なので、一定の速さで回り続けるよう並べ直す
 //   ・それ以外で先頭が英字の動画 … アニメーション
-//       assets/animation/B.mp4       背景が黒なら白背景に変換
+//       assets/animation/B.mp4
 //       assets/animation/grid/B.mp4  ホーム一覧用（一覧のターンテーブルと同じ切り抜き・大きさ）
 //   ・ファイル名かフォルダ名に「縦」を含む動画 … スマホ用の縦動画（種類の見分け方は上と同じ）
 //       assets/animation/vertical/P.mp4  assets/turntable/vertical/A.mp4（全体を 1080×1920 に縮小）
+//   ・どの動画も、背景が黒なら白背景に変換する（左上の色で判定）
+//   ・横の動画は 1920×1080 が基準。横幅が違う動画（1980×1080 など）は、絵が横幅の比で拡大されて写っているので、
+//     その比で切り抜く位置を広げ、中央を合わせて 1920×1080 の動画と同じ大きさ・位置にそろえる
+//   ・アニメーションは、始まりと終わりを白へフェードさせる（FADE_SECONDS）
 //   ・書き出した動画ごとに、最初のコマの静止画（同じ名前の .jpg）も作る（読み込み中に先に見せる）
+//     ホーム一覧用のアニメーションだけは、フェードし終わったコマ（FADE_SECONDS の位置）を使う（キャラクターが見えるように）
 // =====================================================================
 import AVFoundation
 import CoreImage
@@ -25,9 +30,12 @@ let MIN_STEP_DEG = 1.5     // これより細かい角度差のコマは間引�
 // 3u² − 2u³ は「ゆっくり始まってゆっくり止まる」標準的な動き（真横を向くコマ位置で確認済み）。
 // 一定の速さで書き出された動画に替えたら { u in u } にする
 let SOURCE_EASE: (Double) -> Double = { u in u * u * (3 - 2 * u) }
+// アニメーションの始まりと終わりのフェードの秒数（始まりは白から現れ、終わりは白へ消える。ループのつなぎ目がなめらかになる）
+// ターンテーブルは1回転でつながっているので、フェードしない
+let FADE_SECONDS = 0.5
 
 struct Out {
-  let crop: CGRect // 元動画上の切り抜き範囲（左上原点・px）。はみ出した部分は白。.zero = 元の画面全体
+  let crop: CGRect // 1920×1080 の元動画上の切り抜き範囲（左上原点・px）。はみ出した部分は白。.zero = 元の画面全体
   let width: Int
   let height: Int
   let keyInterval: Int
@@ -42,6 +50,7 @@ let TT_GRID = Out(crop: CGRect(x: 416, y: 129, width: 1088, height: 1088), width
 let ANIM_GRID = Out(crop: TT_GRID.crop, width: TT_GRID.width, height: TT_GRID.height, keyInterval: 24, quality: TT_GRID.quality)
 let ANIM = Out(crop: CGRect(x: 0, y: 0, width: 1920, height: 1080), width: 1920, height: 1080, keyInterval: 24, quality: 0.78)
 // スマホ用の縦動画：元の画面全体（9:16）を 1080×1920 に縮小（元が 4K でもスマホにはこれで十分）
+// 9:16 でない動画（1980×3840 など）は、はみ出す分を上下（または左右）から同じだけ切る
 let TT_VERTICAL = Out(crop: .zero, width: 1080, height: 1920, keyInterval: TT_DETAIL.keyInterval, quality: TT_DETAIL.quality)
 let ANIM_VERTICAL = Out(crop: .zero, width: 1080, height: 1920, keyInterval: ANIM.keyInterval, quality: ANIM.quality)
 
@@ -117,7 +126,8 @@ final class Writer {
     w.startWriting()
     w.startSession(atSourceTime: .zero)
   }
-  func append(_ src: CIImage, srcHeight: CGFloat, keyBlack: Bool, at t: CMTime) {
+  // fade：1 = そのまま、0 = 真っ白（始まり・終わりのフェード）
+  func append(_ src: CIImage, srcHeight: CGFloat, keyBlack: Bool, fade: CGFloat = 1, at t: CMTime) {
     // CoreImage は左下原点なので y を反転して切り抜く
     let c = out.crop
     let rect = CGRect(x: c.minX, y: srcHeight - c.maxY, width: c.width, height: c.height)
@@ -136,6 +146,16 @@ final class Writer {
       img = img.clampedToExtent()
         .applyingFilter("CILanczosScaleTransform", parameters: [kCIInputScaleKey: sx, kCIInputAspectRatioKey: 1.0])
         .cropped(to: CGRect(x: 0, y: 0, width: out.width, height: out.height))
+    }
+    if fade < 1 {
+      // 白へ寄せる：out = RGB × fade + (1 − fade)
+      img = img.applyingFilter("CIColorMatrix", parameters: [
+        "inputRVector": CIVector(x: fade, y: 0, z: 0, w: 0),
+        "inputGVector": CIVector(x: 0, y: fade, z: 0, w: 0),
+        "inputBVector": CIVector(x: 0, y: 0, z: fade, w: 0),
+        "inputAVector": CIVector(x: 0, y: 0, z: 0, w: 1),
+        "inputBiasVector": CIVector(x: 1 - fade, y: 1 - fade, z: 1 - fade, w: 0),
+      ])
     }
     while !input.isReadyForMoreMediaData { usleep(2000) }
     var pb: CVPixelBuffer?
@@ -162,7 +182,7 @@ final class Writer {
 // 元の動画も書き出しの設定も前回から変わっていなければ、書き出しを省く
 // （書き出し直すと中身が同じでも毎回ファイルが変わり、GitHub に毎回まるごと上がってしまうため）
 // 動画の作り方（色の変換など）を変えたときは VIDEO_FORMAT を 1 増やすと、全部書き出し直す
-let VIDEO_FORMAT = 3
+let VIDEO_FORMAT = 4
 func modified(_ url: URL) -> Date? { (try? FileManager.default.attributesOfItem(atPath: url.path))?[.modificationDate] as? Date }
 var settingsChanged = false // 書き出しの設定が前回と違うか（下で調べる）
 var verticalSettingsChanged = false // 縦動画の設定（別に記録。縦動画を足しても横の動画は書き出し直さない）
@@ -178,9 +198,21 @@ func process(_ src: URL, outs rawOuts: [(URL, Out)], turntable: Bool, vertical: 
   let asset = AVURLAsset(url: src)
   guard let track = asset.tracks(withMediaType: .video).first else { fail("映像がありません: \(src.path)") }
   let size = track.naturalSize
-  // 切り抜き .zero = 元の画面全体
-  let outs = rawOuts.map { (url, o) in
-    (url, o.crop == .zero ? Out(crop: CGRect(origin: .zero, size: size), width: o.width, height: o.height, keyInterval: o.keyInterval, quality: o.quality) : o)
+  // 切り抜き .zero = 元の画面全体（書き出す縦横比に合わない分は、上下か左右を同じだけ切る）
+  // それ以外は 1920×1080 の画面での位置。横幅が違う動画は、横幅の比で広げて中央を合わせる
+  let outs = rawOuts.map { (url, o) -> (URL, Out) in
+    var c = o.crop
+    if c == .zero {
+      let k = min(size.width / CGFloat(o.width), size.height / CGFloat(o.height))
+      let w = CGFloat(o.width) * k, h = CGFloat(o.height) * k
+      c = CGRect(x: (size.width - w) / 2, y: (size.height - h) / 2, width: w, height: h)
+    } else if abs(size.width - 1920) > 0.5 {
+      let k = size.width / 1920
+      c = CGRect(x: (c.minX - 960) * k + size.width / 2, y: (c.minY - 540) * k + size.height / 2, width: c.width * k, height: c.height * k)
+    }
+    // 画素の途中で切ると、端の1列が暗い線になるので、切り抜く位置は整数にそろえる
+    c = CGRect(x: c.minX.rounded(), y: c.minY.rounded(), width: c.width.rounded(), height: c.height.rounded())
+    return (url, Out(crop: c, width: o.width, height: o.height, keyInterval: o.keyInterval, quality: o.quality))
   }
   let fps = Int(round(track.nominalFrameRate > 0 ? track.nominalFrameRate : 24))
   let lastIndex = max(1, Int(round(asset.duration.seconds * Double(fps))) - 1)
@@ -197,7 +229,7 @@ func process(_ src: URL, outs rawOuts: [(URL, Out)], turntable: Bool, vertical: 
     return
   }
   let writers = outs.map { Writer($0.0, $0.1, fps: turntable ? 60 : fps) }
-  var keyBlack: Bool? = turntable ? false : nil
+  var keyBlack: Bool? = nil
   var f = -1 // 元のコマ番号
   var written = 0
   var lastDeg = -1000.0
@@ -212,6 +244,7 @@ func process(_ src: URL, outs rawOuts: [(URL, Out)], turntable: Bool, vertical: 
       keyBlack = Int(px[0]) + Int(px[1]) + Int(px[2]) < 60
     }
     var t: CMTime
+    var fade: CGFloat = 1
     if turntable {
       let deg = 360 * SOURCE_EASE(min(1, Double(f) / Double(lastIndex)))
       if deg - lastDeg < MIN_STEP_DEG || deg > 360 - MIN_STEP_DEG / 2 { continue }
@@ -219,14 +252,17 @@ func process(_ src: URL, outs rawOuts: [(URL, Out)], turntable: Bool, vertical: 
       t = CMTime(seconds: SECONDS_PER_TURN * deg / 360, preferredTimescale: 6000)
     } else {
       t = CMTime(value: CMTimeValue(f * 100), timescale: CMTimeScale(fps * 100))
+      // 最初のコマ = 真っ白 → FADE_SECONDS で元どおり。最後の FADE_SECONDS で、最後のコマ = 真っ白へ
+      let n = max(1.0, (FADE_SECONDS * Double(fps)).rounded())
+      fade = CGFloat(max(0, min(1, Double(f) / n, Double(lastIndex - f) / n)))
     }
-    writers.forEach { $0.append(img, srcHeight: size.height, keyBlack: keyBlack ?? false, at: t) }
+    writers.forEach { $0.append(img, srcHeight: size.height, keyBlack: keyBlack ?? false, fade: fade, at: t) }
     written += 1
   }
   if reader.status == .failed { fail("読み込みに失敗: \(src.path) \(String(describing: reader.error))") }
   let end = turntable ? CMTime(seconds: SECONDS_PER_TURN, preferredTimescale: 6000) : nil
   let sizes = writers.map { $0.finish(endTime: end) }
-  let note = turntable ? "（元 \(f + 1)コマ → \(written)コマ・\(SECONDS_PER_TURN)秒で1回転）" : ((keyBlack ?? false) ? "（黒背景→白）" : "")
+  let note = (turntable ? "（元 \(f + 1)コマ → \(written)コマ・\(SECONDS_PER_TURN)秒で1回転）" : "") + ((keyBlack ?? false) ? "（黒背景→白）" : "")
   print("  \(src.lastPathComponent) → " + zip(outs, sizes).map { "\($0.0.0.path.components(separatedBy: "assets/").last ?? "") \($0.1 / 1024)KB" }.joined(separator: ", ") + " " + note)
 }
 
@@ -239,13 +275,13 @@ let only = Set(args.dropFirst(3).map { $0.uppercased() })
 
 // 書き出しの設定を前回と比べる（assets/video-settings.txt に残しておく）
 let settingsURL = outRoot.appendingPathComponent("video-settings.txt")
-let settings = "format \(VIDEO_FORMAT) / turn \(SECONDS_PER_TURN)s step \(MIN_STEP_DEG) / \(TT_DETAIL) / \(TT_GRID) / \(ANIM) / \(ANIM_GRID)"
+let settings = "format \(VIDEO_FORMAT) / turn \(SECONDS_PER_TURN)s step \(MIN_STEP_DEG) / fade \(FADE_SECONDS)s / \(TT_DETAIL) / \(TT_GRID) / \(ANIM) / \(ANIM_GRID)"
 if let old = try? String(contentsOf: settingsURL, encoding: .utf8) {
   settingsChanged = old != settings
   if settingsChanged { print("書き出しの設定が変わったので、動画を全部書き出し直します") }
 }
 let vSettingsURL = outRoot.appendingPathComponent("video-settings-vertical.txt")
-let vSettings = "format \(VIDEO_FORMAT) / turn \(SECONDS_PER_TURN)s step \(MIN_STEP_DEG) / \(TT_VERTICAL) / \(ANIM_VERTICAL)"
+let vSettings = "format \(VIDEO_FORMAT) / turn \(SECONDS_PER_TURN)s step \(MIN_STEP_DEG) / fade \(FADE_SECONDS)s / \(TT_VERTICAL) / \(ANIM_VERTICAL)"
 if let old = try? String(contentsOf: vSettingsURL, encoding: .utf8) {
   verticalSettingsChanged = old != vSettings
   if verticalSettingsChanged { print("縦動画の書き出しの設定が変わったので、縦動画を全部書き出し直します") }
@@ -316,13 +352,15 @@ for L in animV.keys.sorted() {
 // 書き出した動画の最初のコマを JPEG にする（動画とこのツールより新しい静止画があれば作り直さない）
 // 動画と同じく YUV のまま受け取って CoreImage で RGB にする（標準の取り出し方だと白が 254 になり、薄い四角が見える）
 let TOOL_DATE = modified(URL(fileURLWithPath: #filePath)) ?? Date()
-func writePoster(_ video: URL) -> Bool {
+// at：静止画にするコマの位置（秒）
+func writePoster(_ video: URL, at: Double = 0) -> Bool {
   let poster = video.deletingPathExtension().appendingPathExtension("jpg")
   if let p = modified(poster), let v = modified(video), p > v, p > TOOL_DATE { return false }
   let asset = AVURLAsset(url: video)
   guard let track = asset.tracks(withMediaType: .video).first, let reader = try? AVAssetReader(asset: asset) else { return false }
   let ro = AVAssetReaderTrackOutput(track: track, outputSettings: [kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange])
   reader.add(ro)
+  if at > 0 { reader.timeRange = CMTimeRange(start: CMTime(seconds: at, preferredTimescale: 6000), duration: .positiveInfinity) }
   reader.startReading()
   guard let sb = ro.copyNextSampleBuffer(), let pb = CMSampleBufferGetImageBuffer(sb) else {
     print("  最初のコマを取り出せませんでした: \(video.lastPathComponent)")
@@ -359,7 +397,8 @@ for dir in ["turntable", "turntable/grid", "animation", "animation/grid", "turnt
   let d = outRoot.appendingPathComponent(dir)
   for f in ((try? FileManager.default.contentsOfDirectory(atPath: d.path)) ?? []).sorted() where f.hasSuffix(".mp4") {
     if only.isEmpty || only.contains(String(f.prefix(1))) {
-      autoreleasepool { if writePoster(d.appendingPathComponent(f)) { posters += 1 } }
+      // ホーム一覧用のアニメーションは、フェードし終わったコマ（最初のコマは真っ白なので）
+      autoreleasepool { if writePoster(d.appendingPathComponent(f), at: dir == "animation/grid" ? FADE_SECONDS : 0) { posters += 1 } }
     }
   }
 }
