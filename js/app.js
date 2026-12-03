@@ -39,9 +39,23 @@
       else el.setAttribute(k, v === true ? '' : v);
     }
     for (const kid of kids.flat()) if (kid != null) el.append(kid);
+    if (tag === 'img') fadeIn(el);
     return el;
   }
   const img = (src, cls) => h('img', { src, class: cls, alt: '', draggable: 'false' });
+
+  /* 重いとき：絵（画像・動画の最初のコマの静止画）がパッと出ないよう、読み込めてからふわっと出す（style.css の .fade-in）
+     すでに読み込んである絵は、待たずにそのまま出す */
+  function fadeIn(el, src, vid) {
+    let probe = el.tagName === 'IMG' ? el : null;
+    if (!probe && src) { probe = new Image(); probe.src = src; }
+    if (probe ? probe.complete : !vid) return el;
+    el.classList.add('fade-in');
+    const show = () => el.classList.add('is-loaded');
+    if (probe) { probe.addEventListener('load', show, { once: true }); probe.addEventListener('error', show, { once: true }); }
+    if (vid) vid.addEventListener('loadeddata', show, { once: true }); // 静止画がない動画は、最初のコマが届いたら
+    return el;
+  }
 
   // 動画の最初のコマの静止画（tools が書き出したもの。読み込み中に先に見せる）
   const posterOf = (src) => (AS.posters || {})[Array.isArray(src) ? src[0] : src] || null;
@@ -99,7 +113,7 @@
     const el = h('div', { class: cls }, vid);
     const poster = vid.getAttribute('poster');
     if (poster) el.style.backgroundImage = `url("${poster}")`;
-    return el;
+    return fadeIn(el, poster, vid);
   }
 
   // 使い終わった動画の読み込みを止めてメモリを空ける
@@ -387,6 +401,7 @@
     const vertical = useVertical() && c.animationVertical;
     const vid = makeVideo(vertical || c.animation, true);
     if (c.animationKeyBlack) vid.classList.add('key-black');
+    fadeIn(vid, vid.getAttribute('poster'), vid);
     let started = false;
     keepPlaying(vid, () => started);
     return {
@@ -579,6 +594,7 @@
      回転の角度と動画の再生位置は比例している（tools/build_videos.swift で並べ直し済み） */
   function spinVideo(src) {
     const vid = makeVideo(src, true);
+    fadeIn(vid, vid.getAttribute('poster'), vid);
     const el = h('div', { class: 'view view-turntable tt-detail' }, vid);
     keepPlaying(vid, () => active && !manual);
     const period = () => (vid.duration && isFinite(vid.duration) ? vid.duration : S.secondsPerTurn);
