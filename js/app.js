@@ -1452,7 +1452,8 @@
           h('div', { class: 'about-rule', 'aria-hidden': 'true' }),
           authorBlock(about.author)),
         h('a', { class: 'back-link', href: `#/grid/${mode}` }, '← ホームへ戻る')),
-      creditsBlock(about.credits)));
+      creditsBlock(about.credits),
+      h('div', { class: 'about-top-edge', 'aria-hidden': 'true' })));
     window.scrollTo(0, 0);
     document.title = 'About | CHIMERABET';
     fitAbout();

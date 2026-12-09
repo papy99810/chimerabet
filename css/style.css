@@ -157,9 +157,14 @@ html:not(.metrics-ready) .logo[data-font="glyph"] { opacity: 0; } /* 字送り�
    --fit … すき間の縮め具合（1 = Figma どおり）。画面が低くて入りきらないときだけ、app.js の fitAbout が小さくする
    （縮めるのはすき間だけ。文字・画像の大きさは変えない）。中身が短いときは、クレジットを画面の下端に置く */
 .about-screen { --fit: 1; display: flex; flex-direction: column; min-height: 100vh; min-height: 100svh; }
-/* クレジットの下（ページの外側）もクレジットと同じ灰色に。引っぱったときの跳ね返りや、スマホのツールバーの裏で白が見えないように
-   上側を引っぱっているあいだ（html.pull-top。app.js が付ける）は白のまま */
-html:has(.about-screen):not(.pull-top) { background: #afafaf; }
+/* about のページの地はクレジットと同じ灰色、中身（.about-screen）は白。
+   引っぱって跳ね返るときに見える所や、iPhone の Safari の下のバーのまわりを灰色にするため
+   上側を引っぱっているあいだ（html.pull-top。app.js が付ける）は白
+   iPhone の Safari は上のバーのまわりもページの地の色で塗るので、いちばん上に白い帯（.about-top-edge）を固定して白くする
+   （Safari は上端に固定した要素の色を使う。高さが 10px くらいないと効かない） */
+html:has(.about-screen):not(.pull-top), html:has(.about-screen):not(.pull-top) body { background: #afafaf; }
+.about-screen { background: #fff; }
+.about-top-edge { position: fixed; top: 0; left: 0; right: 0; z-index: 10; height: 12px; background: #fff; }
 .about-screen.is-measuring { min-height: 0; } /* fitAbout が中身だけの高さを測るあいだ */
 .about-screen .page-about { width: 100%; padding-bottom: calc(clamp(36px, 4.5vw, 68px) * var(--fit)); }
 /* 上の余白は、ヘッダーの下の余白と重なる（大きいほうだけが効く）ので、ヘッダーの下端からの距離をそのまま書く */
