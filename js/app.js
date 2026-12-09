@@ -1426,18 +1426,73 @@
               h('img', { src: `img/sns/${l.service}.svg`, alt: '', draggable: 'false' }))))) : null));
   }
 
+  // about の下の灰色の帯（クレジット）。中身は data.js の about.credits
+  // 1行は文字か、[文字, { text, url }, …]（{ text, url } はリンク。新しいタブで開く）
+  function creditsBlock(c) {
+    if (!c) return null;
+    const part = (p) => (typeof p === 'string' ? p
+      : h('a', { href: p.url, target: '_blank', rel: 'noopener noreferrer', 'aria-label': `${p.text}（新しいタブで開きます）` }, p.text));
+    return h('footer', { class: 'about-credits' },
+      h('p', { class: 'credits-name' }, c.name || ''),
+      (c.items || []).map((lines) => h('p', { class: 'credits-item' },
+        lines.map((line) => h('span', null, (Array.isArray(line) ? line : [line]).map(part))))));
+  }
+
+  // PC：左に見出しと説明文・真ん中に縦線・右に作者（大きいアイコン）/ スマホ：上から順に縦に並べる
+  // いちばん下に、画面の幅いっぱいのクレジット（中身が短いときは画面の下端に置く）
   function renderAbout(mode) {
     const about = CFG.about || {};
-    app.replaceChildren(h('main', { class: 'page-about' },
-      siteHead(logoLink(mode), 'about'),
-      h('article', { class: 'about' },
-        h('h1', { class: 'about-title' }, about.title || 'About'),
-        (about.body || []).map((text) => h('p', null, text)),
-        authorBlock(about.author),
-        h('a', { class: 'back-link', href: `#/grid/${mode}` }, '← ホームへ戻る'))));
+    app.replaceChildren(h('div', { class: 'about-screen' },
+      h('main', { class: 'page-about' },
+        siteHead(logoLink(mode), 'about'),
+        h('article', { class: 'about' },
+          h('div', { class: 'about-text' },
+            h('h1', { class: 'about-title' }, about.title || 'About'),
+            (about.body || []).map((text) => h('p', null, text))),
+          h('div', { class: 'about-rule', 'aria-hidden': 'true' }),
+          authorBlock(about.author)),
+        h('a', { class: 'back-link', href: `#/grid/${mode}` }, '← ホームへ戻る')),
+      creditsBlock(about.credits)));
     window.scrollTo(0, 0);
     document.title = 'About | CHIMERABET';
+    fitAbout();
+    if (document.fonts) document.fonts.ready.then(fitAbout); // 文字の形が届いて高さが変わったら合わせ直す
   }
+
+  // about を画面の高さに収める（スクロールさせない）
+  // 入りきらないときだけ、すき間の縮め具合（--fit。1 = Figma どおり）を、ちょうど入る値まで下げる（文字・画像の大きさは変えない）
+  // すき間をなくしても入らないほど低い画面だけ、スクロールさせる
+  const FIT_MIN = 0;
+  function fitAbout() {
+    const screen = app.querySelector('.about-screen');
+    if (!screen) return;
+    const room = parseFloat(getComputedStyle(screen).minHeight) || window.innerHeight; // 見えている画面の高さ（100svh）
+    screen.classList.add('is-measuring');
+    const heightAt = (k) => { screen.style.setProperty('--fit', String(k)); return screen.getBoundingClientRect().height; };
+    let k = 1;
+    if (heightAt(1) > room) {
+      let lo = FIT_MIN, hi = 1;
+      for (let i = 0; i < 10; i++) { const mid = (lo + hi) / 2; if (heightAt(mid) > room) hi = mid; else lo = mid; }
+      k = lo;
+    }
+    screen.style.setProperty('--fit', k.toFixed(4));
+    screen.classList.remove('is-measuring');
+  }
+  window.addEventListener('resize', fitAbout);
+
+  // about のページの外側（引っぱって跳ね返るときに見える所）の色：上側を引っぱっているあいだだけ白、それ以外は灰色
+  // html に pull-top を付けると白になる（CSS の html:has(.about-screen)）。手を離して跳ね返り終わるころに灰色へ戻す
+  let pullTimer = 0;
+  function pullTop(on, backAfter) {
+    clearTimeout(pullTimer);
+    document.documentElement.classList.toggle('pull-top', on);
+    if (on && backAfter) pullTimer = setTimeout(() => pullTop(false), backAfter);
+  }
+  let touchStartY = 0;
+  window.addEventListener('touchstart', (e) => { touchStartY = e.touches[0].clientY; pullTop(false); }, { passive: true });
+  window.addEventListener('touchmove', (e) => { pullTop(e.touches[0].clientY > touchStartY); }, { passive: true }); // 指を下へ＝上側が見える
+  window.addEventListener('touchend', () => pullTop(document.documentElement.classList.contains('pull-top'), 800), { passive: true });
+  window.addEventListener('wheel', (e) => { if (e.deltaY) pullTop(e.deltaY < 0, 1000); }, { passive: true }); // 上へスクロール＝上側が見える
 
   /* ---------- 個別ページ（ポップアップ） ---------- */
   let popup = null; // { el, panel, view }

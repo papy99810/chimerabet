@@ -30,7 +30,7 @@ window.CHIMERABET = {
 
   // about ページの中身
   about: {
-    title: 'About',
+    title: 'About the work',
     // 説明文（段落ごとに1行）
     body: [
       '正面ではアルファベット、視点を変えれば異形のモンスター。文字と生物の境界を行き来する立体フォント「CHIMERABET」。読むだけで終わらない、“変身する文字”を目指した。',
@@ -42,6 +42,17 @@ window.CHIMERABET = {
       links: [
         { service: 'instagram', label: 'Instagram', url: 'https://www.instagram.com/papy_99810?evlk=bTgxczFsdXR4ZW5q&utm_source=qr' },
         { service: 'x', label: 'X', url: 'https://x.com/Papipurio0905' },
+      ],
+    },
+    // いちばん下の灰色の帯（クレジット）。name の右に items を左から順に並べる（スマホは縦に並ぶ）。items の1つは [1行目, 2行目]
+    // 1行の中にリンクを入れるときは、その行を [文字, { text: 'リンクの文字', url: '飛び先' }, 文字, …] と分けて書く（新しいタブで開く）
+    credits: {
+      name: 'chimerabet',
+      items: [
+        ['Artwork: papy', ['Instagram: ', { text: '@papy_99810', url: 'https://www.instagram.com/papy_99810?evlk=bTgxczFsdXR4ZW5q&utm_source=qr' },
+          ' / X: ', { text: '@Papipurio0905', url: 'https://x.com/Papipurio0905' }]],
+        ['Web Design & Development: Haruta Takemaru', ['Instagram: ', { text: '@tkemru', url: 'https://www.instagram.com/tkemru/' }]],
+        ['Last updated: 2026.12.01', '© 2026 papy'],
       ],
     },
   },
