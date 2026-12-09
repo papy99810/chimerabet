@@ -319,21 +319,19 @@
   });
   const BY = {};
   CHARS.forEach((c) => { BY[c.letter] = c; });
-  // ホームの一覧（アニメーション表示）に出す文字：横の動画がある文字だけ（一覧はスマホでも横の動画を切り抜いて使う）
+  // 横の動画がある文字（ホームの一覧は、スマホでも横の動画を切り抜いて使う）。1つもなければアニメーション表示のボタンを出さない
   const ANIM_CHARS = CHARS.filter((c) => c.animation);
-  const inGrid = (c, mode) => mode !== 'animation' || !!c.animation;
+  // アニメーション表示で、アニメーションがない文字は、かわりにシルエットを出す
   // カードでアニメーションを出せるか：スマホ（縦）は、縦の動画だけある文字（P・Q など）も出せる
   // （useVertical は下で決める。ここは画面を作るときに呼ばれるので、先に使っても大丈夫）
-  const hasMode = (c, mode) => mode !== 'animation' || !!(c.animation || (useVertical() && c.animationVertical));
-  // カードの前へ・次へで回る文字（アニメーション表示は、アニメーションを出せる文字だけ）
-  const charsFor = (mode) => CHARS.filter((c) => hasMode(c, mode));
-  function stepOf(c, mode, d) {
-    const list = charsFor(mode);
-    const i = list.indexOf(c);
-    return list[((i < 0 ? 0 : i) + d + list.length) % list.length];
+  const canAnimate = (c) => !!(c.animation || (useVertical() && c.animationVertical));
+  // カードの前へ・次へ（どの表示も A〜Z の全員を回る）
+  function stepOf(c, d) {
+    const i = CHARS.indexOf(c);
+    return CHARS[((i < 0 ? 0 : i) + d + CHARS.length) % CHARS.length];
   }
-  const prevOf = (c, mode) => stepOf(c, mode, -1);
-  const nextOf = (c, mode) => stepOf(c, mode, 1);
+  const prevOf = (c) => stepOf(c, -1);
+  const nextOf = (c) => stepOf(c, 1);
 
   // 左右矢印（幅 w・高さ h・線の太さ s。矢じりは 45°、端は丸）
   function arrowSVG(w, h, s, cls) {
@@ -765,7 +763,7 @@
   }
 
   function makeView(c, mode) {
-    if (mode === 'animation') return viewAnimation(c);
+    if (mode === 'animation') return canAnimate(c) ? viewAnimation(c) : viewSilhouette(c);
     if (mode === 'turntable') return viewTurntable(c, 'detail');
     return viewSilhouette(c);
   }
@@ -873,7 +871,7 @@
       if (c.hasSilhouette) return h('img', { src: c.silhouette, alt: '', class: 'to-white', draggable: 'false' });
       return h('img', { src: c.ph.icon, alt: '', draggable: 'false' });
     };
-    // opt.disabled(m) が true のモードは、薄い灰色で出して押せないようにする（カードで、アニメーションがない文字など）
+    // opt.disabled(m) が true のモードは、薄い灰色で出して押せないようにする（カードで、アニメーションがない文字）
     return h('nav', { class: `modes ${opt.className || ''}`, 'aria-label': '表示の切り替え', style: opt.style || null },
       (opt.modes || MODES).map((m) => {
         const off = !!(opt.disabled && opt.disabled(m));
@@ -971,7 +969,7 @@
   }
 
   function renderGrid(mode) {
-    // ターンテーブル：全員そろって回転 / アニメーション：アニメーションがある文字だけ再生 / シルエット：静止画
+    // ターンテーブル：全員そろって回転 / アニメーション：再生（アニメーションがない文字はシルエット） / シルエット：静止画
     const gridEl = h('div', { class: 'grid' });
     let entries = []; // { letter, idx（並びの中の位置）, el, view }
     let playing = false;
@@ -981,7 +979,7 @@
     function makeCell(c) {
       let view = null;
       let content;
-      if (mode === 'silhouette') {
+      if (mode === 'silhouette' || (mode === 'animation' && !c.animation)) {
         content = viewStill(c);
       } else {
         view = mode === 'turntable' ? viewTurntable(c, 'grid', group) : viewGridAnimation(c, group);
@@ -1007,8 +1005,7 @@
     gridEl.append(controls);
 
     // PC：表示切り替えボタンは、文字を減らしても、A〜Z の26文字が並ぶときの行より上には上がらない
-    //     （アニメーションのホームは、アニメーションがある文字だけなので少ないが、ほかのホームと同じ位置にする。
-    //       足していってその行より下へ回るときは、今までどおり下がる）
+    //     （足していってその行より下へ回るときは、今までどおり下がる）
     const baseCount = CHARS.length;
     const colCount = () => getComputedStyle(gridEl).gridTemplateColumns.split(' ').filter((t) => t && t !== 'none').length || 7;
     // マスが n 個のとき、ボタン（右側 2 マス分）が入る行（1 から数える）
@@ -1028,7 +1025,7 @@
     // 並びが変わったら、変わった部分のマスだけ作り直す（前後の同じ部分はそのまま。動画も読み直さない）
     function update(seq) {
       const letters = [];
-      Array.from(seq).forEach((L, idx) => { if (BY[L] && inGrid(BY[L], mode)) letters.push({ L, idx }); });
+      Array.from(seq).forEach((L, idx) => { if (BY[L]) letters.push({ L, idx }); });
       let k = 0;
       while (k < entries.length && k < letters.length && entries[k].letter === letters[k].L) k++;
       let m = 0;
@@ -1517,8 +1514,8 @@
     }
     if (popup.view) popup.view.stop();
 
-    const prev = prevOf(c, mode);
-    const next = nextOf(c, mode);
+    const prev = prevOf(c);
+    const next = nextOf(c);
     const v = makeView(c, mode);
     const stage = h('div', { class: `stage stage-${mode}` }, v.el);
     // 前後の文字へは左右の矢印ボタンで移る（カードの上をスワイプしても移らない）
@@ -1539,8 +1536,8 @@
       h('footer', { class: 'detail-foot' },
         // ターンテーブルだけ：カードの下の段の左右中央に「⟷ ドラッグで回転」
         mode === 'turntable' ? h('p', { class: 'drag-hint', html: `${ICON.dragArrow}<span>ドラッグで回転</span>` }) : null,
-        // アニメーションがない文字も、アニメーションのボタンは出す（薄い灰色・押せない）
-        modeButtons(mode, { href: (m) => `#/${c.letter}/${m}`, iconChar: c, disabled: (m) => !hasMode(c, m) })),
+        // アニメーションがない文字は、アニメーションのボタンを薄い灰色にして押せないようにする
+        modeButtons(mode, { href: (m) => `#/${c.letter}/${m}`, iconChar: c, disabled: (m) => m === 'animation' && !canAnimate(c) })),
       // スマホ：右上に、表示切り替えボタンと同じ丸い閉じるボタン（PC では出さない）
       h('a', { class: 'mode-btn close-round', href: homeHash(), title: '閉じる（ホームに戻る）', 'aria-label': '閉じてホームに戻る', html: ICON.close }));
     popup.view = v;
@@ -1592,7 +1589,7 @@
   let grid = null;
   function onRoute() {
     route = parseRoute();
-    if (route.mode === 'animation' && (route.view === 'detail' ? !hasMode(BY[route.letter], 'animation') : !ANIM_CHARS.length)) {
+    if (route.mode === 'animation' && !ANIM_CHARS.length) {
       location.replace(route.view === 'detail' ? `#/${route.letter}/${DEFAULT_MODE}` : `#/grid/${DEFAULT_MODE}`);
       return;
     }
@@ -1621,8 +1618,8 @@
   window.addEventListener('keydown', (e) => {
     if (!route || route.view !== 'detail' || e.metaKey || e.ctrlKey || e.altKey) return;
     const c = BY[route.letter];
-    if (e.key === 'ArrowLeft') location.hash = `#/${prevOf(c, route.mode).letter}/${route.mode}`;
-    else if (e.key === 'ArrowRight') location.hash = `#/${nextOf(c, route.mode).letter}/${route.mode}`;
+    if (e.key === 'ArrowLeft') location.hash = `#/${prevOf(c).letter}/${route.mode}`;
+    else if (e.key === 'ArrowRight') location.hash = `#/${nextOf(c).letter}/${route.mode}`;
     else if (e.key === 'Escape') location.hash = homeHash();
   });
   window.addEventListener('hashchange', onRoute);

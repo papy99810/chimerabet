@@ -716,6 +716,9 @@ html.kb-shown .cols-bar { opacity: 1; visibility: visible; pointer-events: auto;
    （横に広いので、右下のボタンとは重ならない） */
 @media (pointer: coarse) and (max-height: 600px) and (min-width: 601px) {
   .detail-foot .drag-hint { bottom: calc(env(safe-area-inset-bottom) + 8px); }
+  /* カードのアニメーション（横の動画）は画面いっぱいに。横向きのスマホは動画（16:9）より横長なので、
+     左右に白い余白が出ないよう、横幅ぴったりまで広げ、はみ出した上下は切る（縦向きの縦動画と同じ） */
+  .stage .view-animation .media { object-fit: cover; }
 }
 
 /* スマホ（縦向き）だけ */
