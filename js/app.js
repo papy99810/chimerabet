@@ -1,6 +1,6 @@
 /* =====================================================================
    CHIMERABET
-   #/grid/{mode}       … ホーム（A〜Z）※ターンテーブル表示のときだけ回転、それ以外は静止
+   #/grid/{mode}       … ホーム（A〜Z）※ターンテーブルは回転・アニメーションは再生・シルエットは静止画
    #/{A-Z}/{mode}      … 個別ページ（ホームの上にポップアップで表示）
    #/about             … about ページ（別ページ）
    mode = animation | silhouette | turntable
@@ -1111,6 +1111,8 @@
           const need = window.scrollY + dy + window.innerHeight;
           if (dy > 0 && document.documentElement.scrollHeight < need) main.style.minHeight = `${Math.ceil(need)}px`;
           window.scrollBy(0, dy);
+          // 消して一段減ったときは、足した余白も、今の位置で要る分まで減らす（下に何もない余白が残らないように）
+          if (dy < 0 && main.style.minHeight) main.style.minHeight = window.scrollY > 0 ? `${Math.ceil(window.scrollY + window.innerHeight)}px` : '';
         }
         showCaret(atEnd && grew);
       },

@@ -1,12 +1,11 @@
 #!/bin/bash
 # =====================================================================
-# ダブルクリックで実行：素材フォルダ（chimerabet_google drive_12/9素材）から、サイト用のファイルを作り直す
+# ダブルクリックで実行：素材フォルダ（chimerabet_ドライブ_最新）から、サイト用のファイルを作り直す
 #   assets/turntable, assets/animation, assets/glyphs, fonts/chimerabet-metrics.otf, js/assets.js
 # 必要なもの：macOS の Swift と Python3（Xcode のコマンドラインツールに入っています）
 # =====================================================================
 cd "$(dirname "$0")/.." || exit 1
-# Finder で「/」に見える文字は、フォルダ名の中では「:」になっている
-SRC="chimerabet_google drive_12:9素材"
+SRC="chimerabet_ドライブ_最新"
 
 finish() {
   echo
